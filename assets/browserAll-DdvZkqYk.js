@@ -1,0 +1,1 @@
+import{Mi as e,Ya as t}from"./pixi-D-PZiays.js";import{AccessibilitySystem as n,DOMPipe as r,EventSystem as i,FederatedContainer as a,accessibilityTarget as o}from"./lib-DfJy_d4L.js";t.add(n),t.mixin(e,o),t.add(r),t.add(i),t.mixin(e,a);

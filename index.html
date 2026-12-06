@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no, height=device-height" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="description" content="Folia 动效 · 本地音乐播放器" />
+    <meta name="theme-color" content="#09090b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Folia" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- iOS 不支持 manifest 的 theme_color，这里补 -->
+    <meta name="theme-color" content="#09090b" />
+    <!-- 防止 iOS 输入框聚焦时页面被顶起 -->
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="icon" type="image/webp" href="/icon.webp" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <title>Folia</title>
+    <!-- 启动日志：把 console、未捕获异常和首屏状态写进原生日志文件（Folia/logs/startup.log）。
+         原生接口 FoliaLog 由 MainActivity 注入；接口还没挂上时先缓冲，稍后自动补发。
+         主 bundle 完全无法解析时，这段内联脚本仍会运行，因此能看到「卡在哪一步」。 -->
+    <script>
+      (function () {
+        var buffer = [];
+        var MAX_BUFFER = 600;
+
+        function nativeLogger() {
+          try {
+            return window.FoliaLog || null;
+          } catch (error) {
+            return null;
+          }
+        }
+
+        function send(line) {
+          var logger = nativeLogger();
+          if (logger && typeof logger.log === 'function') {
+            try {
+              logger.log('js', line);
+              return;
+            } catch (error) {
+              // 落到缓冲，等接口可用再补发。
+            }
+          }
+          if (buffer.length < MAX_BUFFER) buffer.push(line);
+        }
+
+        function stamp(level, message) {
+          var time;
+          try {
+            time = new Date().toISOString();
+          } catch (error) {
+            time = String(Date.now());
+          }
+          send(time + ' [' + level + '] ' + message);
+        }
+
+        window.__foliaLog = function (message) {
+          stamp('js', String(message));
+        };
+
+        function flush() {
+          var logger = nativeLogger();
+          if (!logger || typeof logger.log !== 'function') return;
+          while (buffer.length) {
+            var line = buffer.shift();
+            try {
+              logger.log('js', line);
+            } catch (error) {
+              buffer.unshift(line);
+              return;
+            }
+          }
+        }
+
+        window.__foliaFlushLogs = flush;
+        window.__foliaLogDir = function () {
+          var logger = nativeLogger();
+          try {
+            return logger && typeof logger.path === 'function' ? String(logger.path()) : '';
+          } catch (error) {
+            return '';
+          }
+        };
+        window.__foliaReadLogTail = function (lines) {
+          var logger = nativeLogger();
+          try {
+            if (logger && typeof logger.readTail === 'function') {
+              return String(logger.readTail(typeof lines === 'number' ? lines : 80));
+            }
+          } catch (error) {
+            // ignore
+          }
+          return '';
+        };
+
+        // console 全部转存：React 的报错、资源加载失败都会先经过 console。
+        ['log', 'info', 'warn', 'error', 'debug'].forEach(function (level) {
+          var original = console[level];
+          console[level] = function () {
+            var parts = [];
+            for (var i = 0; i < arguments.length; i += 1) {
+              var value = arguments[i];
+              if (typeof value === 'string') {
+                parts.push(value);
+              } else {
+                try {
+                  parts.push(JSON.stringify(value));
+                } catch (error) {
+                  parts.push(String(value));
+                }
+              }
+            }
+            stamp('console.' + level, parts.join(' '));
+            if (typeof original === 'function') {
+              try {
+                original.apply(console, arguments);
+              } catch (error) {
+                // 原本的 console 出错也不影响日志。
+              }
+            }
+          };
+        });
+
+        window.addEventListener('error', function (event) {
+          var detail = (event && (event.message || event.error)) || 'script error';
+          var where = event
+            ? ' @ ' + (event.filename || '') + ':' + (event.lineno || 0) + ':' + (event.colno || 0)
+            : '';
+          // 脚本 / 样式等资源加载失败时没有 message，只有出错的元素。
+          if (event && event.target && event.target !== window && !event.message) {
+            var target = event.target;
+            detail = 'resource failed: ' + (target.src || target.href || target.tagName || 'unknown');
+            where = '';
+          }
+          var stack = event && event.error && event.error.stack ? '\n' + event.error.stack : '';
+          stamp('uncaught', String(detail) + where + stack);
+        }, true);
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          stamp('unhandledrejection', reason && reason.stack ? String(reason.stack) : String(reason));
+        });
+
+        window.addEventListener('load', function () {
+          stamp('boot', 'window load; readyState=' + document.readyState);
+        });
+
+        // 原生接口通常在页面开始加载之后才挂上，延迟补发缓冲。
+        window.addEventListener('DOMContentLoaded', flush);
+        [100, 500, 1500, 3000, 6000].forEach(function (delay) {
+          window.setTimeout(flush, delay);
+        });
+
+        var chromeMatch = /Chrome\/(\d+)/.exec(navigator.userAgent || '');
+        var chromeMajor = chromeMatch ? parseInt(chromeMatch[1], 10) : 0;
+        if (chromeMajor && chromeMajor < 84) {
+          try {
+            document.documentElement.className += ' legacy-flex-gap';
+          } catch (error) {
+            // ignore
+          }
+        }
+
+        // 车机场景标记（html.is-car）。
+        // 布局断点一律走 dp（CSS 视口 px），这里只给「交互规则」用：
+        // 车机固定横屏、高度够，气泡菜单不必内部滚动；手机 / 平板才需要限高。
+        // 车机 WebView 的 UA 常常和手机一模一样，所以 UA 关键词之外再看「固定横屏 + 超宽」的形态。
+        var looksLikeCar = function () {
+          var ua = navigator.userAgent || '';
+          if (/automotive|headunit|android auto|vehicle|\bcar\b/i.test(ua)) return true;
+          var w = window.innerWidth || 0;
+          var h = window.innerHeight || 0;
+          return h > 0 && w >= 960 && (w / h) >= 1.9;
+        };
+        var syncCarClass = function () {
+          try {
+            var root = document.documentElement;
+            var marked = (' ' + root.className + ' ').indexOf(' is-car ') !== -1;
+            var isCar = looksLikeCar();
+            if (isCar === marked) return;
+            root.className = isCar
+              ? root.className + ' is-car'
+              : root.className.replace(/\s*is-car/g, '');
+          } catch (error) {
+            // ignore
+          }
+        };
+        syncCarClass();
+        window.addEventListener('resize', syncCarClass);
+        window.addEventListener('orientationchange', function () {
+          window.setTimeout(syncCarClass, 300);
+        });
+        var supports = function (property, value) {
+          try {
+            return window.CSS && typeof window.CSS.supports === 'function'
+              ? window.CSS.supports(property, value)
+              : false;
+          } catch (error) {
+            return false;
+          }
+        };
+        stamp('boot', 'inline logger ready; chrome=' + chromeMajor
+          + ' inset=' + supports('inset', '0')
+          + ' aspect-ratio=' + supports('aspect-ratio', '1 / 1')
+          + ' color-mix=' + supports('color', 'color-mix(in srgb, red, blue)')
+          + ' ua=' + (navigator.userAgent || ''));
+
+        // 显卡能力：动效大量走 WebGL，若内核没有硬件加速 / 拿不到上下文，画面会是黑的。
+        var webglState = function () {
+          try {
+            var canvas = document.createElement('canvas');
+            // 先问 webgl2：同一个 canvas 一旦给了 webgl1，再要 webgl2 只会拿到 null，顺序不能反。
+            var gl2 = canvas.getContext('webgl2');
+            var gl = gl2 || canvas.getContext('webgl');
+            if (!gl) return 'none';
+            var version = gl.getParameter(gl.VERSION) || '';
+            var lose = gl.getExtension('WEBGL_lose_context');
+            if (lose) lose.loseContext();
+            return (gl2 ? 'webgl2 ' : 'webgl1 ') + 'ok(' + version + ')';
+          } catch (error) {
+            return 'error';
+          }
+        };
+        stamp('boot', 'viewport=' + window.innerWidth + 'x' + window.innerHeight
+          + ' screen=' + screen.width + 'x' + screen.height
+          + ' dpr=' + (window.devicePixelRatio || 1)
+          + ' webgl=' + webglState());
+
+        // 首 60 秒每 5 秒记一次遮罩 / root / 动效区尺寸：React 有没有挂载、布局有没有塌一眼可见。
+        var ticks = 0;
+        var box = function (selector) {
+          var element = document.querySelector(selector);
+          if (!element) return 'missing';
+          var rect = element.getBoundingClientRect();
+          return Math.round(rect.width) + 'x' + Math.round(rect.height)
+            + '@' + Math.round(rect.left) + ',' + Math.round(rect.top);
+        };
+        // 动效 canvas：CSS 尺寸 / 绘制缓冲尺寸，两个都为 0 说明画面确实没铺开。
+        var canvasBox = function () {
+          var element = document.querySelector('.folia-visualizer canvas');
+          if (!element) return 'missing';
+          var rect = element.getBoundingClientRect();
+          return Math.round(rect.width) + 'x' + Math.round(rect.height)
+            + '/' + element.width + 'x' + element.height;
+        };
+        var tickTimer = window.setInterval(function () {
+          ticks += 1;
+          var splash = document.getElementById('app-splash');
+          var root = document.getElementById('root');
+          var rootState = !root
+            ? 'missing'
+            : (root.childElementCount ? 'mounted(' + root.childElementCount + ')' : 'empty');
+          stamp('boot-tick', ticks * 5 + 's splash=' + (splash ? 'visible' : 'removed')
+            + ' root=' + rootState
+            + ' stage=' + box('.folia-stage')
+            + ' viz=' + box('.folia-visualizer')
+            + ' canvas=' + canvasBox());
+          if (ticks === 1) {
+            try {
+              var bodyStyle = window.getComputedStyle(document.body);
+              stamp('boot', 'body bg=' + bodyStyle.backgroundColor + ' color=' + bodyStyle.color);
+            } catch (error) {
+              // ignore
+            }
+          }
+          flush();
+          if (!splash || ticks >= 12) window.clearInterval(tickTimer);
+        }, 5000);
+      })();
+    </script>
+    <!-- 离线版：移除 runtime-config.js 与 aistudiocdn importmap，避免任何外部网络请求。 -->
+    <!-- 首屏加载遮罩：内联样式，随 HTML 首帧一起绘制，不等 index.css 与 JS bundle。
+         由 src/utils/appSplash.ts 在 React 挂载后淡出并移除。
+         原生 windowBackground (folia_launch_bg.xml) 提前画好同一张 Folia F，
+         Activity 创建瞬间就有画面，WebView 加载后无缝覆盖。 -->
+    <style>html,body{background-color:#09090b}#app-splash{z-index:2147483000;background-color:#09090b;justify-content:center;align-items:center;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;transition:opacity .32s;display:flex;position:fixed;inset:0}#app-splash.is-hiding{opacity:0;pointer-events:none}@supports not (inset:0){#app-splash{width:100vw;height:100vh}}#app-splash .app-splash-inner{opacity:1;flex-direction:column;align-items:center;gap:28px;display:flex}#app-splash .app-splash-blocks{aspect-ratio:250/340;width:clamp(88px,15vw,150px);animation:2.4s linear forwards app-splash-drift;position:relative}@supports not (aspect-ratio:250 / 340){#app-splash .app-splash-blocks{height:0;padding-top:136%}}#app-splash .app-splash-blocks span{border-radius:clamp(4px,.6vw,6px);animation-duration:2.4s,9.6s;animation-timing-function:cubic-bezier(.65,0,.35,1);animation-iteration-count:1,1;animation-fill-mode:forwards,forwards;position:absolute}#app-splash .app-splash-blocks .is-top{background-color:#f7c918;width:60%;height:24.71%;animation-name:app-splash-top-slide,app-splash-top-color;top:0;left:40%}#app-splash .app-splash-blocks .is-stem{background-color:#e3342a;width:35.2%;height:45.88%;animation-name:app-splash-stem-slide,app-splash-stem-color;top:0;left:0}#app-splash .app-splash-blocks .is-middle{background-color:#1f5bc6;width:80%;height:23.53%;animation-name:app-splash-middle-slide,app-splash-middle-color;top:49.41%;left:0}#app-splash .app-splash-blocks .is-foot{background-color:#fff;width:35.2%;height:23.53%;animation-name:app-splash-foot-slide,app-splash-foot-color;top:76.47%;left:0}@keyframes app-splash-drift{0%{transform:translate(0)}to{transform:translate(-40%)}}@keyframes app-splash-top-slide{0%{transform:translate(0)}22%,to{transform:translate(66.67%)}}@keyframes app-splash-top-color{0%{background-color:#f7c918}5.5%{background-color:#1f5bc6}25%{background-color:#1f5bc6}30.5%{background-color:#fff}50%{background-color:#fff}55.5%{background-color:#e3342a}75%{background-color:#e3342a}80.5%,to{background-color:#f7c918}}@keyframes app-splash-stem-slide{0%,25%{transform:translate(0)}47%,to{transform:translate(113.64%)}}@keyframes app-splash-stem-color{0%,6.25%{background-color:#e3342a}11.75%{background-color:#f7c918}31.25%{background-color:#f7c918}36.75%{background-color:#1f5bc6}56.25%{background-color:#1f5bc6}61.75%{background-color:#fff}81.25%{background-color:#fff}86.75%,to{background-color:#e3342a}}@keyframes app-splash-middle-slide{0%,50%{transform:translate(0)}72%,to{transform:translate(50%)}}@keyframes app-splash-middle-color{0%,12.5%{background-color:#1f5bc6}18%{background-color:#fff}37.5%{background-color:#fff}43%{background-color:#e3342a}62.5%{background-color:#e3342a}68%{background-color:#f7c918}87.5%{background-color:#f7c918}93%,to{background-color:#1f5bc6}}@keyframes app-splash-foot-slide{0%,75%{transform:translate(0)}97%,to{transform:translate(113.64%)}}@keyframes app-splash-foot-color{0%,18.75%{background-color:#fff}24.25%{background-color:#e3342a}43.75%{background-color:#e3342a}49.25%{background-color:#f7c918}68.75%{background-color:#f7c918}74.25%{background-color:#1f5bc6}93.75%{background-color:#1f5bc6}99.25%,to{background-color:#fff}}@media (prefers-reduced-motion:reduce){#app-splash .app-splash-inner{opacity:1;animation:none}#app-splash .app-splash-blocks,#app-splash .app-splash-blocks span{animation:none}}</style>
+  <!-- iOS 适配层：用 Web 平台能力实现 Android 原生插件契约（频谱 / 播放状态 / 歌词 / 屏幕常亮） -->
+  <script src="/ios-folia-shim.js"></script>
+  <script type="module" crossorigin src="/assets/main-DmkUcOks.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-XKyaHtl9.js">
+  <link rel="modulepreload" crossorigin href="/assets/motion-jP3yDm3S.js">
+  <link rel="modulepreload" crossorigin href="/assets/visualizerModes-Btrxds7I.js">
+  <link rel="modulepreload" crossorigin href="/assets/lyricRenderQuality-C3-l6oXR.js">
+  <link rel="modulepreload" crossorigin href="/assets/lucide-icons-C0kIgqmf.js">
+  <link rel="modulepreload" crossorigin href="/assets/db-BtH8rs0L.js">
+  <link rel="modulepreload" crossorigin href="/assets/react-dom-DW-Lr1jz.js">
+  <link rel="modulepreload" crossorigin href="/assets/colorMix-08vn8-lY.js">
+  <link rel="modulepreload" crossorigin href="/assets/storagePrimitives-DxF9As4u.js">
+  <link rel="modulepreload" crossorigin href="/assets/panelRows-L9tSm-Ag.js">
+  <link rel="modulepreload" crossorigin href="/assets/tuningDefinition-BgieRyBy.js">
+  <link rel="modulepreload" crossorigin href="/assets/useStatusMessageStore-Dg3BtUeU.js">
+  <link rel="modulepreload" crossorigin href="/assets/renderHints-_9nvZO_T.js">
+  <link rel="modulepreload" crossorigin href="/assets/pixiTextureBudget-DiET7mUc.js">
+  <link rel="modulepreload" crossorigin href="/assets/visualizerSeedHash-B_9OLhx6.js">
+  <link rel="modulepreload" crossorigin href="/assets/beatEffects-nj-_E0MS.js">
+  <link rel="modulepreload" crossorigin href="/assets/preload-helper-BDPrMDWa.js">
+  <link rel="modulepreload" crossorigin href="/assets/graphemeTiming-V9AHjPhm.js">
+  <link rel="modulepreload" crossorigin href="/assets/wordSegmentation-BES3lXYV.js">
+  <link rel="modulepreload" crossorigin href="/assets/subtitleTrackStyle-BiyjPWn-.js">
+  <link rel="modulepreload" crossorigin href="/assets/fontStacks-B50CeGoC.js">
+  <link rel="modulepreload" crossorigin href="/assets/kinds-BDYL8vUS.js">
+  <link rel="modulepreload" crossorigin href="/assets/lucideIconResolver-C82-f_Vl.js">
+  <link rel="modulepreload" crossorigin href="/assets/defineProperty-BbfpZ9Tg.js">
+  <link rel="modulepreload" crossorigin href="/assets/beatFxLive-DeN1JGcm.js">
+  <link rel="modulepreload" crossorigin href="/assets/appPlaybackHelpers-O7iVE6q-.js">
+  <link rel="modulepreload" crossorigin href="/assets/PlayerBottomBarLayoutContext-DM_fjzCl.js">
+  <link rel="modulepreload" crossorigin href="/assets/layout-CBJy3rY_.js">
+  <link rel="modulepreload" crossorigin href="/assets/rich-inline-llZai1KI.js">
+  <link rel="modulepreload" crossorigin href="/assets/estimatedLineTiming-B3CXGQHA.js">
+  <link rel="stylesheet" crossorigin href="/assets/panelRows-QTgsb78Q.css">
+  <link rel="stylesheet" crossorigin href="/assets/PlayerBottomBarLayoutContext-B_JA6rlK.css">
+  <link rel="stylesheet" crossorigin href="/assets/main-BbrEo6t1.css">
+</head>
+  <body>
+    <div id="app-splash" role="status" aria-live="polite" aria-label="Loading Folia">
+      <div class="app-splash-inner">
+        <div class="app-splash-blocks" aria-hidden="true">
+          <span class="is-stem"></span>
+          <span class="is-top"></span>
+          <span class="is-middle"></span>
+          <span class="is-foot"></span>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        try { window.__foliaSplashStartMs = performance.now(); } catch (e) {}
+      })();
+    </script>
+    <script>
+      (function () {
+        try {
+          var params = new URLSearchParams(window.location.search);
+          if (params.get('obs') === '1' || window.location.pathname === '/obs' || params.get('splash') === '0') {
+            var splash = document.getElementById('app-splash');
+            if (splash) splash.remove();
+          }
+        } catch (error) {}
+      })();
+    </script>
+    <!-- 启动看门狗：旧 WebView 内核若无法解析主 bundle，React 不会挂载，遮罩会永远停留。
+         12 秒后把遮罩换成可读的诊断信息。 -->
+    <script>
+      (function () {
+        var bootError = '';
+        window.addEventListener('error', function (event) {
+          if (bootError) return;
+          try {
+            bootError = String((event && event.message) || (event && event.error) || 'script error');
+          } catch (error) { bootError = 'script error'; }
+        }, true);
+
+        window.setTimeout(function () {
+          var splash = document.getElementById('app-splash');
+          if (!splash) return;
+          var inner = splash.querySelector('.app-splash-inner');
+          if (!inner) return;
+
+          var ua = navigator.userAgent || '';
+          var version = (ua.match(/Chrome\/([\d.]+)/) || [])[1] || '未知';
+
+          inner.textContent = '';
+          var box = document.createElement('div');
+          box.style.cssText = 'max-width:86vw;text-align:center;color:#fff;font:400 14px/1.65 system-ui,sans-serif';
+
+          var title = document.createElement('div');
+          title.style.cssText = 'font-size:20px;font-weight:600;margin-bottom:10px';
+          title.textContent = 'Folia 启动失败';
+          box.appendChild(title);
+
+          var kernel = document.createElement('div');
+          kernel.style.opacity = '0.82';
+          kernel.textContent = '当前 WebView 内核：Chrome ' + version + '（需要 Chrome 74 以上）';
+          box.appendChild(kernel);
+
+          if (bootError) {
+            var reason = document.createElement('div');
+            reason.style.cssText = 'opacity:0.7;margin-top:8px;font-size:12px;word-break:break-all';
+            reason.textContent = '错误：' + bootError;
+            box.appendChild(reason);
+          }
+
+          var hint = document.createElement('div');
+          hint.style.cssText = 'opacity:0.7;margin-top:10px;font-size:12px';
+          hint.textContent = '请把上面这段信息截图反馈给开发者。';
+          box.appendChild(hint);
+
+          var logDir = '';
+          try {
+            if (window.__foliaFlushLogs) window.__foliaFlushLogs();
+            logDir = window.__foliaLogDir ? window.__foliaLogDir() : '';
+          } catch (error) { logDir = ''; }
+          if (logDir) {
+            var logPath = document.createElement('div');
+            logPath.style.cssText = 'opacity:0.7;margin-top:6px;font-size:12px;word-break:break-all';
+            logPath.textContent = '启动日志：' + logDir + '/startup.log';
+            box.appendChild(logPath);
+          }
+
+          inner.appendChild(box);
+        }, 12000);
+      })();
+    </script>
+    <div id="root"></div>
+    <script>
+      // ---- PWA: 注册 Service Worker（仅 http/https 下有效，file:// 会自动跳过）----
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        if (!/^https?:$/.test(location.protocol)) return;
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' })
+            .then(function (reg) {
+              console.log('[Folia PWA] SW registered:', reg.scope);
+              // 首次注册后让 SW 后台补全资源，方便离线
+              if (reg.active) {
+                reg.active.postMessage('precache-all');
+              } else if (reg.installing) {
+                reg.installing.addEventListener('statechange', function (e) {
+                  if (e.target.state === 'activated') e.target.postMessage('precache-all');
+                });
+              }
+            })
+            .catch(function (e) { console.warn('[Folia PWA] SW failed:', e); });
+        });
+      })();
+
+      // ---- iOS 主屏启动时使用 standalone 全屏；同时接管屏幕常亮 ----
+      (function () {
+        var standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
+        if (standalone) {
+          document.documentElement.classList.add('is-standalone');
+        }
+      })();
+    </script>
+  </body>
+</html>

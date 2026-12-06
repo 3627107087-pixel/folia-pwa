@@ -1,0 +1,1 @@
+var e=/[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u07C0-\u07FF\u0800-\u083F\u0840-\u085F\u0860-\u086F\u08A0-\u08FF\uFB1D-\uFB4F\uFB50-\uFDFF\uFE70-\uFEFF\u{10D00}-\u{10D3F}\u{10E80}-\u{10EBF}\u{1E900}-\u{1E95F}]/u,t=/\p{L}/u,n=n=>{for(let r of n)if(t.test(r))return e.test(r)?`rtl`:`ltr`;return`ltr`};export{n as t};

@@ -1,0 +1,1 @@
+var e=(e,t)=>{if(typeof window>`u`)return t;let n=localStorage.getItem(e);return n===null?t:n===`true`},t=(e,t)=>{typeof window<`u`&&localStorage.setItem(e,String(t))},n=(e,t)=>{typeof window<`u`&&localStorage.setItem(e,t)},r=(e,t)=>typeof window>`u`?t:localStorage.getItem(e)||t;export{n as i,r as n,t as r,e as t};

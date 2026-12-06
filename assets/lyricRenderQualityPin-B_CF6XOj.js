@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-XKyaHtl9.js";import{p as t}from"./motion-jP3yDm3S.js";import{n}from"./lyricRenderQuality-C3-l6oXR.js";import{it as r}from"./main-DmkUcOks.js";var i=e(t(),1),a=(0,i.createContext)(null),o=()=>(0,i.useContext)(a),s=()=>{var e;let t=o(),i=r(e=>e.lyricRenderQuality);return(e=t==null?i:t)==null?n:e};export{o as n,s as t};
