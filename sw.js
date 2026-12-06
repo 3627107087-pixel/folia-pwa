@@ -12,14 +12,19 @@ const VERSION = 'folia-v1';
 const SHELL_CACHE = `${VERSION}-shell`;
 
 // 核心外壳：必须在 install 阶段全部成功的
+// 部署路径可能是子目录（如 /folia-pwa/），用 registration.scope 动态推导
+const SCOPE = self.registration.scope;               // e.g. https://x.github.io/folia-pwa/
+const BASE = new URL(SCOPE).pathname;                 // e.g. /folia-pwa/
+const u = (p) => BASE + p.replace(/^\//, '');        // u('x.js') -> /folia-pwa/x.js
+
 const CORE_ASSETS = [
-  '/',
-  '/index.html',
-  '/ios-folia-shim.js',
-  '/manifest.json',
-  '/apple-touch-icon.png',
-  '/icon-192.png',
-  '/icon-512.png',
+  u(''),
+  u('index.html'),
+  u('ios-folia-shim.js'),
+  u('manifest.json'),
+  u('apple-touch-icon.png'),
+  u('icon-192.png'),
+  u('icon-512.png'),
 ];
 
 self.addEventListener('install', (event) => {
@@ -51,64 +56,59 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// 后台增量预缓存：把 assets/ 目录里没缓存的文件补上
+// 后台增量预缓存：先把 index.html 引用的资源缓存，再挖 main bundle 里的 chunk
 async function precacheRemaining() {
   try {
     const cache = await caches.open(SHELL_CACHE);
-    // 从主 bundle 的引用推断资源清单过于复杂，直接抓 index.html 里的 preload 列表
-    const res = await fetch('/index.html', { cache: 'no-store' });
-    const html = await res.text();
     const urls = new Set();
 
-    // 匹配 src="/xxx" 和 href="/xxx"
-    const re = /(?:src|href)\s*=\s*["'](\/[^"']+)["']/g;
-    let m;
-    while ((m = re.exec(html))) {
-      const u = m[1];
-      if (!u.startsWith('//') && !urls.has(u)) urls.add(u);
+    // 1) index.html 里的 src/href（含 ./ 与 / 两种写法）
+    const res = await fetch(u('index.html'), { cache: 'no-store' });
+    const html = await res.text();
+    const reHtml = /(?:src|href)\s*=\s*["'](\.?\/[^"']+)["']/g;
+    let mh;
+    while ((mh = reHtml.exec(html))) {
+      const p = mh[1].replace(/^\.?\//, '');
+      if (!p || p.startsWith('//')) continue;
+      urls.add(BASE + p);
     }
 
-    // 主 bundle 里的动态 import 指向大量可视化 chunk，逐个挖出来
-    // 形如 import("/assets/VisualizerXxx-HASH.js") 或 "assets/xxx.js"
-    const walkBundle = async (bundlePath, depth) => {
-      if (depth > 2) return;
+    // 2) 主 bundle 里以 "./" 引用的 chunk（这是 Vite 输出 chunk 的方式）
+    const mainBundle = [...urls].find((x) => x.includes('main-') && x.endsWith('.js'));
+    const visited = new Set();
+    async function crawl(url) {
+      if (visited.has(url) || visited.size > 200) return;
+      visited.add(url);
       let text;
       try {
-        const r = await fetch(bundlePath, { cache: 'no-store' });
+        const r = await fetch(url, { cache: 'no-store' });
         if (!r.ok) return;
         text = await r.text();
       } catch { return; }
-      const found = new Set();
-      const re2 = /["'`(]\/?(assets\/[A-Za-z0-9_\-\.]+\.(?:js|css|png|webp|json|woff2?|wasm))["'`)]/g;
-      let mm;
-      while ((mm = re2.exec(text))) {
-        const u = '/' + mm[1];
-        if (!urls.has(u)) { urls.add(u); found.add(u); }
+      const reChunk = /"\.\/([^"]+\.(?:js|css))"/g;
+      let mc;
+      const newOnes = [];
+      while ((mc = reChunk.exec(text))) {
+        const full = u('assets/' + mc[1]);
+        if (!urls.has(full)) { urls.add(full); newOnes.push(full); }
       }
-      // 继续挖新发现的 js chunk
-      for (const u of found) {
-        if (u.endsWith('.js')) await walkBundle(u, depth + 1);
+      for (const n of newOnes) {
+        if (n.endsWith('.js')) await crawl(n);
       }
-    };
-
-    // 从已缓存的主 bundle 开始挖
-    for (const u of [...urls]) {
-      if (u.includes('main-') && u.endsWith('.js')) await walkBundle(u, 0);
     }
+    if (mainBundle) await crawl(mainBundle);
 
-    // 逐个补缓存（限制并发，避免打爆）
+    // 3) 并发补缓存
     const list = [...urls];
     const CONCURRENCY = 4;
     let i = 0;
     async function worker() {
       while (i < list.length) {
-        const u = list[i++];
-        if (await cache.match(u)) continue;
+        const target = list[i++];
+        if (await cache.match(target)) continue;
         try {
-          await cache.add(new Request(u, { cache: 'reload' }));
-        } catch {
-          /* 单个失败忽略 */
-        }
+          await cache.add(new Request(target, { cache: 'reload' }));
+        } catch { /* 单个失败忽略 */ }
       }
     }
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
@@ -147,7 +147,7 @@ self.addEventListener('fetch', (event) => {
       } catch (err) {
         // 离线且没缓存：导航请求退回 index.html，保证 App 能开
         if (req.mode === 'navigate') {
-          const shell = await cache.match('/index.html');
+          const shell = await cache.match(u('index.html'));
           if (shell) return shell;
         }
         throw err;

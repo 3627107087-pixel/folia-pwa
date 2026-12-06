@@ -15,10 +15,10 @@
     <meta name="theme-color" content="#09090b" />
     <!-- 防止 iOS 输入框聚焦时页面被顶起 -->
     <meta name="format-detection" content="telephone=no" />
-    <link rel="icon" type="image/webp" href="/icon.webp" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <link rel="manifest" href="/manifest.json" />
-    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="icon" type="image/webp" href="./icon.webp" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <title>Folia</title>
     <!-- 启动日志：把 console、未捕获异常和首屏状态写进原生日志文件（Folia/logs/startup.log）。
          原生接口 FoliaLog 由 MainActivity 注入；接口还没挂上时先缓冲，稍后自动补发。
@@ -280,41 +280,41 @@
          Activity 创建瞬间就有画面，WebView 加载后无缝覆盖。 -->
     <style>html,body{background-color:#09090b}#app-splash{z-index:2147483000;background-color:#09090b;justify-content:center;align-items:center;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;transition:opacity .32s;display:flex;position:fixed;inset:0}#app-splash.is-hiding{opacity:0;pointer-events:none}@supports not (inset:0){#app-splash{width:100vw;height:100vh}}#app-splash .app-splash-inner{opacity:1;flex-direction:column;align-items:center;gap:28px;display:flex}#app-splash .app-splash-blocks{aspect-ratio:250/340;width:clamp(88px,15vw,150px);animation:2.4s linear forwards app-splash-drift;position:relative}@supports not (aspect-ratio:250 / 340){#app-splash .app-splash-blocks{height:0;padding-top:136%}}#app-splash .app-splash-blocks span{border-radius:clamp(4px,.6vw,6px);animation-duration:2.4s,9.6s;animation-timing-function:cubic-bezier(.65,0,.35,1);animation-iteration-count:1,1;animation-fill-mode:forwards,forwards;position:absolute}#app-splash .app-splash-blocks .is-top{background-color:#f7c918;width:60%;height:24.71%;animation-name:app-splash-top-slide,app-splash-top-color;top:0;left:40%}#app-splash .app-splash-blocks .is-stem{background-color:#e3342a;width:35.2%;height:45.88%;animation-name:app-splash-stem-slide,app-splash-stem-color;top:0;left:0}#app-splash .app-splash-blocks .is-middle{background-color:#1f5bc6;width:80%;height:23.53%;animation-name:app-splash-middle-slide,app-splash-middle-color;top:49.41%;left:0}#app-splash .app-splash-blocks .is-foot{background-color:#fff;width:35.2%;height:23.53%;animation-name:app-splash-foot-slide,app-splash-foot-color;top:76.47%;left:0}@keyframes app-splash-drift{0%{transform:translate(0)}to{transform:translate(-40%)}}@keyframes app-splash-top-slide{0%{transform:translate(0)}22%,to{transform:translate(66.67%)}}@keyframes app-splash-top-color{0%{background-color:#f7c918}5.5%{background-color:#1f5bc6}25%{background-color:#1f5bc6}30.5%{background-color:#fff}50%{background-color:#fff}55.5%{background-color:#e3342a}75%{background-color:#e3342a}80.5%,to{background-color:#f7c918}}@keyframes app-splash-stem-slide{0%,25%{transform:translate(0)}47%,to{transform:translate(113.64%)}}@keyframes app-splash-stem-color{0%,6.25%{background-color:#e3342a}11.75%{background-color:#f7c918}31.25%{background-color:#f7c918}36.75%{background-color:#1f5bc6}56.25%{background-color:#1f5bc6}61.75%{background-color:#fff}81.25%{background-color:#fff}86.75%,to{background-color:#e3342a}}@keyframes app-splash-middle-slide{0%,50%{transform:translate(0)}72%,to{transform:translate(50%)}}@keyframes app-splash-middle-color{0%,12.5%{background-color:#1f5bc6}18%{background-color:#fff}37.5%{background-color:#fff}43%{background-color:#e3342a}62.5%{background-color:#e3342a}68%{background-color:#f7c918}87.5%{background-color:#f7c918}93%,to{background-color:#1f5bc6}}@keyframes app-splash-foot-slide{0%,75%{transform:translate(0)}97%,to{transform:translate(113.64%)}}@keyframes app-splash-foot-color{0%,18.75%{background-color:#fff}24.25%{background-color:#e3342a}43.75%{background-color:#e3342a}49.25%{background-color:#f7c918}68.75%{background-color:#f7c918}74.25%{background-color:#1f5bc6}93.75%{background-color:#1f5bc6}99.25%,to{background-color:#fff}}@media (prefers-reduced-motion:reduce){#app-splash .app-splash-inner{opacity:1;animation:none}#app-splash .app-splash-blocks,#app-splash .app-splash-blocks span{animation:none}}</style>
   <!-- iOS 适配层：用 Web 平台能力实现 Android 原生插件契约（频谱 / 播放状态 / 歌词 / 屏幕常亮） -->
-  <script src="/ios-folia-shim.js"></script>
-  <script type="module" crossorigin src="/assets/main-DmkUcOks.js"></script>
-  <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-XKyaHtl9.js">
-  <link rel="modulepreload" crossorigin href="/assets/motion-jP3yDm3S.js">
-  <link rel="modulepreload" crossorigin href="/assets/visualizerModes-Btrxds7I.js">
-  <link rel="modulepreload" crossorigin href="/assets/lyricRenderQuality-C3-l6oXR.js">
-  <link rel="modulepreload" crossorigin href="/assets/lucide-icons-C0kIgqmf.js">
-  <link rel="modulepreload" crossorigin href="/assets/db-BtH8rs0L.js">
-  <link rel="modulepreload" crossorigin href="/assets/react-dom-DW-Lr1jz.js">
-  <link rel="modulepreload" crossorigin href="/assets/colorMix-08vn8-lY.js">
-  <link rel="modulepreload" crossorigin href="/assets/storagePrimitives-DxF9As4u.js">
-  <link rel="modulepreload" crossorigin href="/assets/panelRows-L9tSm-Ag.js">
-  <link rel="modulepreload" crossorigin href="/assets/tuningDefinition-BgieRyBy.js">
-  <link rel="modulepreload" crossorigin href="/assets/useStatusMessageStore-Dg3BtUeU.js">
-  <link rel="modulepreload" crossorigin href="/assets/renderHints-_9nvZO_T.js">
-  <link rel="modulepreload" crossorigin href="/assets/pixiTextureBudget-DiET7mUc.js">
-  <link rel="modulepreload" crossorigin href="/assets/visualizerSeedHash-B_9OLhx6.js">
-  <link rel="modulepreload" crossorigin href="/assets/beatEffects-nj-_E0MS.js">
-  <link rel="modulepreload" crossorigin href="/assets/preload-helper-BDPrMDWa.js">
-  <link rel="modulepreload" crossorigin href="/assets/graphemeTiming-V9AHjPhm.js">
-  <link rel="modulepreload" crossorigin href="/assets/wordSegmentation-BES3lXYV.js">
-  <link rel="modulepreload" crossorigin href="/assets/subtitleTrackStyle-BiyjPWn-.js">
-  <link rel="modulepreload" crossorigin href="/assets/fontStacks-B50CeGoC.js">
-  <link rel="modulepreload" crossorigin href="/assets/kinds-BDYL8vUS.js">
-  <link rel="modulepreload" crossorigin href="/assets/lucideIconResolver-C82-f_Vl.js">
-  <link rel="modulepreload" crossorigin href="/assets/defineProperty-BbfpZ9Tg.js">
-  <link rel="modulepreload" crossorigin href="/assets/beatFxLive-DeN1JGcm.js">
-  <link rel="modulepreload" crossorigin href="/assets/appPlaybackHelpers-O7iVE6q-.js">
-  <link rel="modulepreload" crossorigin href="/assets/PlayerBottomBarLayoutContext-DM_fjzCl.js">
-  <link rel="modulepreload" crossorigin href="/assets/layout-CBJy3rY_.js">
-  <link rel="modulepreload" crossorigin href="/assets/rich-inline-llZai1KI.js">
-  <link rel="modulepreload" crossorigin href="/assets/estimatedLineTiming-B3CXGQHA.js">
-  <link rel="stylesheet" crossorigin href="/assets/panelRows-QTgsb78Q.css">
-  <link rel="stylesheet" crossorigin href="/assets/PlayerBottomBarLayoutContext-B_JA6rlK.css">
-  <link rel="stylesheet" crossorigin href="/assets/main-BbrEo6t1.css">
+  <script src="./ios-folia-shim.js"></script>
+  <script type="module" crossorigin src="./assets/main-DmkUcOks.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-XKyaHtl9.js">
+  <link rel="modulepreload" crossorigin href="./assets/motion-jP3yDm3S.js">
+  <link rel="modulepreload" crossorigin href="./assets/visualizerModes-Btrxds7I.js">
+  <link rel="modulepreload" crossorigin href="./assets/lyricRenderQuality-C3-l6oXR.js">
+  <link rel="modulepreload" crossorigin href="./assets/lucide-icons-C0kIgqmf.js">
+  <link rel="modulepreload" crossorigin href="./assets/db-BtH8rs0L.js">
+  <link rel="modulepreload" crossorigin href="./assets/react-dom-DW-Lr1jz.js">
+  <link rel="modulepreload" crossorigin href="./assets/colorMix-08vn8-lY.js">
+  <link rel="modulepreload" crossorigin href="./assets/storagePrimitives-DxF9As4u.js">
+  <link rel="modulepreload" crossorigin href="./assets/panelRows-L9tSm-Ag.js">
+  <link rel="modulepreload" crossorigin href="./assets/tuningDefinition-BgieRyBy.js">
+  <link rel="modulepreload" crossorigin href="./assets/useStatusMessageStore-Dg3BtUeU.js">
+  <link rel="modulepreload" crossorigin href="./assets/renderHints-_9nvZO_T.js">
+  <link rel="modulepreload" crossorigin href="./assets/pixiTextureBudget-DiET7mUc.js">
+  <link rel="modulepreload" crossorigin href="./assets/visualizerSeedHash-B_9OLhx6.js">
+  <link rel="modulepreload" crossorigin href="./assets/beatEffects-nj-_E0MS.js">
+  <link rel="modulepreload" crossorigin href="./assets/preload-helper-BDPrMDWa.js">
+  <link rel="modulepreload" crossorigin href="./assets/graphemeTiming-V9AHjPhm.js">
+  <link rel="modulepreload" crossorigin href="./assets/wordSegmentation-BES3lXYV.js">
+  <link rel="modulepreload" crossorigin href="./assets/subtitleTrackStyle-BiyjPWn-.js">
+  <link rel="modulepreload" crossorigin href="./assets/fontStacks-B50CeGoC.js">
+  <link rel="modulepreload" crossorigin href="./assets/kinds-BDYL8vUS.js">
+  <link rel="modulepreload" crossorigin href="./assets/lucideIconResolver-C82-f_Vl.js">
+  <link rel="modulepreload" crossorigin href="./assets/defineProperty-BbfpZ9Tg.js">
+  <link rel="modulepreload" crossorigin href="./assets/beatFxLive-DeN1JGcm.js">
+  <link rel="modulepreload" crossorigin href="./assets/appPlaybackHelpers-O7iVE6q-.js">
+  <link rel="modulepreload" crossorigin href="./assets/PlayerBottomBarLayoutContext-DM_fjzCl.js">
+  <link rel="modulepreload" crossorigin href="./assets/layout-CBJy3rY_.js">
+  <link rel="modulepreload" crossorigin href="./assets/rich-inline-llZai1KI.js">
+  <link rel="modulepreload" crossorigin href="./assets/estimatedLineTiming-B3CXGQHA.js">
+  <link rel="stylesheet" crossorigin href="./assets/panelRows-QTgsb78Q.css">
+  <link rel="stylesheet" crossorigin href="./assets/PlayerBottomBarLayoutContext-B_JA6rlK.css">
+  <link rel="stylesheet" crossorigin href="./assets/main-BbrEo6t1.css">
 </head>
   <body>
     <div id="app-splash" role="status" aria-live="polite" aria-label="Loading Folia">
@@ -413,7 +413,7 @@
         if (!('serviceWorker' in navigator)) return;
         if (!/^https?:$/.test(location.protocol)) return;
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
             .then(function (reg) {
               console.log('[Folia PWA] SW registered:', reg.scope);
               // 首次注册后让 SW 后台补全资源，方便离线
