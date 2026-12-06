@@ -21,7 +21,7 @@
   window.__FOLIA_IOS_SHIM__ = true;
 
   var BAND_COUNT = 32;
-  var FFT_SIZE = 1024;
+  var FFT_SIZE = 4096;
 
   var state = {
     el: null,
@@ -43,7 +43,7 @@
     var bins = freqData.length;           // 512
     var nyquist = (state.ctx ? state.ctx.sampleRate : 44100) / 2;
     var bands = new Uint8Array(BAND_COUNT);
-    var minHz = 40, maxHz = Math.min(16000, nyquist);
+    var minHz = 20, maxHz = Math.min(20000, nyquist);
     var logMin = Math.log10(minHz), logMax = Math.log10(maxHz);
     var acc = { bass: 0, lowMid: 0, mid: 0, vocal: 0, treble: 0, n: 0 };
     var sum = 0;
@@ -55,7 +55,8 @@
       var peak = 0;
       for (var b = b0; b <= b1; b++) if (freqData[b] > peak) peak = freqData[b];
       // 高频天然能量低，做一点倾斜补偿，避免 32 段看起来全挤在左边
-      var tilt = 1 + (i / BAND_COUNT) * 1.1;
+      // 高频能量天然衰减，按对数曲线补偿到 3.2x，让 32 段分布均匀
+      var tilt = 1 + Math.pow(i / BAND_COUNT, 0.7) * 2.2;
       var v = clamp255(peak * tilt);
       bands[i] = v;
       sum += v;
@@ -109,9 +110,9 @@
       state.ctx = new AC();
       state.analyser = state.ctx.createAnalyser();
       state.analyser.fftSize = FFT_SIZE;
-      state.analyser.smoothingTimeConstant = 0.75;
-      state.analyser.minDecibels = -90;
-      state.analyser.maxDecibels = -10;
+      state.analyser.smoothingTimeConstant = 0.55;
+      state.analyser.minDecibels = -100;
+      state.analyser.maxDecibels = -30;
       state.freq = new Uint8Array(state.analyser.frequencyBinCount);
       state.src = state.ctx.createMediaElementSource(state.el);
       state.src.connect(state.analyser);
@@ -259,25 +260,54 @@
       return Promise.resolve();
     },
     pickAudioFiles: function () {
-      return new Promise(function (resolve) {
+      // iOS 关键点：
+      //  1) input 必须真实挂在 DOM 里，且不能用 display:none（Safari 会忽略）
+      //  2) 必须在用户手势的同一调用栈里触发 click()
+      //  3) 用 position:fixed;opacity:0 隐藏，不能用 visibility:hidden
+      if (!state._input) {
         var input = document.createElement('input');
         input.type = 'file';
-        input.accept = 'audio/*,.mp3,.flac,.m4a,.aac,.wav,.ogg';
+        input.accept = 'audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.opus';
         input.multiple = true;
+        input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;';
+        document.body.appendChild(input);
+        state._input = input;
+
         input.addEventListener('change', function () {
           var files = Array.prototype.slice.call(input.files || []);
-          if (!files.length) return resolve({ canceled: true, items: [] });
+          var pending = state._pending;
+          state._pending = null;
+          if (!files.length) {
+            if (pending) pending({ canceled: true, items: [] });
+            return;
+          }
           state.playlist = files;
           state.index = -1;
-          resolve({
-            canceled: false,
-            items: files.map(function (f, i) {
-              var meta = parseMeta(f);
-              return { index: i, name: f.name, title: meta.title, artist: meta.artist, size: f.size };
-            }),
-          });
-        }, { once: true });
-        input.click();
+          if (pending) {
+            pending({
+              canceled: false,
+              items: files.map(function (f, i) {
+                var meta = parseMeta(f);
+                return { index: i, name: f.name, title: meta.title, artist: meta.artist, size: f.size };
+              }),
+            });
+          }
+          // 允许再次选同一批文件
+          input.value = '';
+        });
+      }
+
+      return new Promise(function (resolve) {
+        state._pending = resolve;
+        // 同步触发，保证在用户手势栈内
+        state._input.click();
+        // 超时兜底：用户取消时 iOS 某些版本不触发 change
+        setTimeout(function () {
+          if (state._pending === resolve) {
+            state._pending = null;
+            resolve({ canceled: true, items: [] });
+          }
+        }, 120000);
       });
     },
     playFile: function (o) { return playIndex((o && o.index) | 0); },
@@ -358,6 +388,50 @@
     };
   };
 
+  /* ---------------- WebGL 上下文恢复 ----------------
+   * iOS WKWebView 在内存压力下会丢弃 WebGL 上下文（CONTEXT_LOST），
+   * 原生 Android 版由 Chromium 的 GPU 进程兜底，iOS 上需要显式恢复。
+   * 这里监听 canvas 的 webglcontextlost 事件，阻止默认行为并尝试恢复。
+   */
+  function installWebGLRecovery() {
+    var patched = new WeakSet();
+
+    function patch(canvas) {
+      if (!canvas || patched.has(canvas)) return;
+      patched.add(canvas);
+      canvas.addEventListener('webglcontextlost', function (e) {
+        // 阻止默认：允许后续 restore
+        e.preventDefault();
+        console.warn('[Folia] WebGL context lost, waiting for restore');
+      }, false);
+      canvas.addEventListener('webglcontextrestored', function () {
+        console.warn('[Folia] WebGL context restored');
+      }, false);
+    }
+
+    function scan() {
+      document.querySelectorAll('canvas').forEach(patch);
+    }
+
+    scan();
+    // 可视化 canvas 是动态插入的，用 MutationObserver 跟进
+    try {
+      var mo = new MutationObserver(function (muts) {
+        var need = false;
+        for (var i = 0; i < muts.length; i++) {
+          if (muts[i].addedNodes && muts[i].addedNodes.length) { need = true; break; }
+        }
+        if (need) scan();
+      });
+      mo.observe(document.documentElement, { childList: true, subtree: true });
+    } catch (e) { /* ignore */ }
+
+    // 页面回到前台时重扫一次（iOS 切后台常丢上下文）
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) setTimeout(scan, 300);
+    });
+  }
+
   function install() {
     window.Capacitor = window.Capacitor || {};
     var cap = window.Capacitor;
@@ -369,6 +443,7 @@
     cap.Plugins.FoliaCompanion = FoliaCompanion;
     // 让前端的 "是否在 Android 容器内" 判定为真，避免直接弹横幅
     window.__FOLIA_IOS_SHIM__READY = true;
+    installWebGLRecovery();
   }
 
   if (document.readyState === 'loading') {
