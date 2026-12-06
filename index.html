@@ -412,17 +412,71 @@
       (function () {
         if (!('serviceWorker' in navigator)) return;
         if (!/^https?:$/.test(location.protocol)) return;
+
+        // 页面侧预缓存：SW 的后台任务在 Pages 上容易被节流，这里主动分批推进
+        function pagePrecache() {
+          if (!window.caches) return;
+          var base = new URL('./', location.href).pathname;
+          fetch('./index.html', { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
+            var urls = new Set();
+            var re = /(?:src|href)\s*=\s*["'](\.?\/[^"']+)["']/g, m;
+            while ((m = re.exec(html))) {
+              var p = m[1].replace(/^\.?\//, '');
+              if (p && p.indexOf('//') !== 0) urls.add(base + p);
+            }
+            // 挖 main bundle 的 chunk
+            var mainU = null;
+            urls.forEach(function (x) { if (x.indexOf('main-') > -1 && /\.js$/.test(x)) mainU = x; });
+            var chain = mainU ? fetch(mainU, { cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (t) {
+              var re2 = /"\.\/([^"]+\.(?:js|css))"/g, m2;
+              while ((m2 = re2.exec(t))) urls.add(base + 'assets/' + m2[1]);
+              return urls;
+            }) : Promise.resolve(urls);
+
+            chain.then(function (all) {
+              caches.open('folia-v1-shell').then(function (cache) {
+                var list = Array.from(all);
+                var i = 0, done = 0;
+                function step() {
+                  if (i >= list.length) return;
+                  var u = list[i++];
+                  cache.match(u).then(function (hit) {
+                    if (hit) { done++; return step(); }
+                    return fetch(u).then(function (res) {
+                      if (res && res.ok) return cache.put(u, res).then(function () { done++; });
+                    }).catch(function () {}).then(step);
+                  });
+                }
+                // 串行推进，最稳；4 条并行的 step 循环
+                for (var k = 0; k < 4; k++) step();
+                setTimeout(function () {
+                  cache.keys().then(function (ks) {
+                    window.__foliaCacheCount = ks.length;
+                    console.log('[Folia PWA] cached:', ks.length, '/', list.length);
+                  });
+                }, 20000);
+              });
+            });
+          }).catch(function () {});
+        }
+
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('./sw.js', { scope: './' })
             .then(function (reg) {
               console.log('[Folia PWA] SW registered:', reg.scope);
-              // 首次注册后让 SW 后台补全资源，方便离线
               if (reg.active) {
                 reg.active.postMessage('precache-all');
-              } else if (reg.installing) {
-                reg.installing.addEventListener('statechange', function (e) {
-                  if (e.target.state === 'activated') e.target.postMessage('precache-all');
-                });
+                setTimeout(pagePrecache, 3000);
+              } else {
+                var sw = reg.installing || reg.waiting;
+                if (sw) {
+                  sw.addEventListener('statechange', function (e) {
+                    if (e.target.state === 'activated') {
+                      e.target.postMessage('precache-all');
+                      setTimeout(pagePrecache, 3000);
+                    }
+                  });
+                }
               }
             })
             .catch(function (e) { console.warn('[Folia PWA] SW failed:', e); });

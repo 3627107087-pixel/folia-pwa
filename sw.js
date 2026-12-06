@@ -100,18 +100,26 @@ async function precacheRemaining() {
 
     // 3) 并发补缓存
     const list = [...urls];
-    const CONCURRENCY = 4;
+    const CONCURRENCY = 3;
     let i = 0;
     async function worker() {
       while (i < list.length) {
         const target = list[i++];
         if (await cache.match(target)) continue;
-        try {
-          await cache.add(new Request(target, { cache: 'reload' }));
-        } catch { /* 单个失败忽略 */ }
+        let ok = false;
+        for (let attempt = 0; attempt < 2 && !ok; attempt++) {
+          try {
+            await cache.add(new Request(target, { cache: 'reload' }));
+            ok = true;
+          } catch {
+            await new Promise((r) => setTimeout(r, 300));
+          }
+        }
       }
     }
     await Promise.all(Array.from({ length: CONCURRENCY }, worker));
+    const done = (await cache.keys()).length;
+    self.clients.matchAll().then((cs) => cs.forEach((c) => c.postMessage({ type: 'precache-done', count: done })));
   } catch {
     /* 离线时忽略 */
   }
