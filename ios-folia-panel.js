@@ -28,7 +28,7 @@
     positionMs: 0,
     title: '',
     artist: '',
-    collapsed: false,
+    collapsed: true,
   };
 
   function $(sel) { return document.querySelector(sel); }
@@ -71,8 +71,20 @@
       '</div>',
     ].join('\n');
 
-    document.body.appendChild(panelEl);
+    // 面板与悬浮按钮都挂到 <html> 直属。
+    // 注意：两者必须是兄弟节点 —— 若 fab 在面板内，面板的 transform 会让
+    // fab 的 position:fixed 退化成相对父级定位，位置全错。
+    var root = document.documentElement || document.body;
+    root.appendChild(panelEl);
+
+    var fabEl = document.createElement('button');
+    fabEl.id = 'fp-fab';
+    fabEl.className = 'fp-fab';
+    fabEl.setAttribute('aria-label', '选歌播放');
+    fabEl.innerHTML = '<span class="fp-fab-icon">♫</span><span class="fp-fab-text">选歌</span>';
+    root.appendChild(fabEl);
     injectStyles();
+    if (state.collapsed) panelEl.classList.remove('is-open');
     bindEvents();
     return panelEl;
   }
@@ -82,11 +94,29 @@
     var st = document.createElement('style');
     st.id = 'folia-ios-panel-style';
     st.textContent = [
-      '#folia-ios-panel{position:fixed;left:0;right:0;bottom:0;z-index:2147482000;',
-      '  padding:0 12px calc(12px + env(safe-area-inset-bottom,0px));',
+      // 关键：面板默认沉到屏幕外，由悬浮按钮拉起
+      '#folia-ios-panel{position:fixed;left:0;right:0;bottom:0;z-index:2147483600;',
+      '  padding:0 12px calc(16px + env(safe-area-inset-bottom,0px));',
       '  font-family:-apple-system,system-ui,"SF Pro SC","PingFang SC",sans-serif;',
-      '  pointer-events:none}',
-      '.fp-shell{pointer-events:auto;background:rgba(18,18,22,.92);backdrop-filter:blur(20px);',
+      '  pointer-events:none;',
+      '  transform:translateY(calc(64px + env(safe-area-inset-bottom,0px)));',
+      '  transition:transform .28s cubic-bezier(.32,.72,0,1)}',
+      '#folia-ios-panel.is-open{transform:translateY(0)}',
+      '#folia-ios-panel.is-open .fp-shell{pointer-events:auto}',
+      // 右下角悬浮按钮：始终可见，点开面板
+      '.fp-fab{position:fixed;right:16px;bottom:calc(140px + env(safe-area-inset-bottom,0px));',
+      '  z-index:2147483601;display:flex;align-items:center;gap:6px;',
+      '  padding:11px 18px;border-radius:26px;border:1px solid rgba(247,201,24,.45);',
+      '  background:rgba(24,24,28,.94);backdrop-filter:blur(14px);',
+      '  -webkit-backdrop-filter:blur(14px);color:#f7c918;font-size:14px;font-weight:600;',
+      '  box-shadow:0 6px 24px rgba(0,0,0,.45),0 0 0 1px rgba(247,201,24,.1);',
+      '  cursor:pointer;font-family:-apple-system,system-ui,"PingFang SC",sans-serif;',
+      '  transition:transform .15s,opacity .2s}',
+      '.fp-fab:active{transform:scale(.95)}',
+      '.fp-fab-icon{font-size:16px}',
+      '#folia-ios-panel.is-open ~ .fp-fab{opacity:0;pointer-events:none}',
+      // 收起时 shell 不接收事件，避免挡住悬浮按钮
+      '.fp-shell{pointer-events:none;background:rgba(18,18,22,.92);backdrop-filter:blur(20px);',
       '  -webkit-backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.09);',
       '  border-radius:18px;box-shadow:0 8px 32px rgba(0,0,0,.5);overflow:hidden;',
       '  transition:transform .25s cubic-bezier(.4,0,.2,1)}',
@@ -122,9 +152,23 @@
   }
 
   function bindEvents() {
-    $('#fp-toggle').addEventListener('click', function () {
-      state.collapsed = !state.collapsed;
-      panelEl.classList.toggle('is-collapsed', state.collapsed);
+    // 悬浮按钮：打开面板
+    var fab = $('#fp-fab');
+    if (fab) {
+      fab.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.collapsed = false;
+        panelEl.classList.add('is-open');
+        panelEl.classList.remove('is-collapsed');
+      });
+    }
+
+    // 面板顶部 ▾：收起
+    $('#fp-toggle').addEventListener('click', function (e) {
+      e.stopPropagation();
+      state.collapsed = true;
+      panelEl.classList.remove('is-open');
+      panelEl.classList.add('is-collapsed');
     });
 
     $('#fp-pick').addEventListener('click', function () {
